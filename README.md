@@ -76,13 +76,22 @@ Enjin 3D ditulis sendiri di atas Canvas 2D: unjuran perspektif, susunan poligon 
 MIT — lihat [LICENSE](LICENSE).
 
 Cara push:
+
 unzip welding-simulator-3g.zip
+
 cd welding-simulator-3g-repo
+
 git init
+
 git add .
+
 git commit -m "Welding Simulator 3D — SMAW 3G"
+
 git branch -M main
+
 git remote add origin https://github.com/<username>/welding-simulator-3g.git
+
 git push -u origin main
+
 ​
 Nak jadikan ia laman hidup: dalam repo → Settings → Pages → Source: Deploy from a branch → main / / (root). Sebab fail utama dinamakan index.html, simulator terus boleh dimain di https://<username>.github.io/welding-simulator-3g/ dalam beberapa minit.
