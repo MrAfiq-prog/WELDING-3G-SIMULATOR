@@ -1,0 +1,1197 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>Welding Simulator 3D — SMAW 3G</title>
+<style>
+  :root{
+    --canvas:#191919; --surface:#202020; --raised:#383836;
+    --text:#ffffff; --text2:rgba(255,255,255,.65);
+    --border:rgba(255,255,255,.20);
+    --blue:#5E9FE8; --green:#72BC8F; --orange:#DE9255; --red:#E97366;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;height:100%;background:var(--canvas);color:var(--text);font-family:var(--font);overflow:hidden;}
+  #app{position:relative;width:100%;height:100%;overflow:hidden;}
+  canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:crosshair;}
+
+  /* ---------- generic panel ---------- */
+  .panel{
+    position:relative;background:rgba(32,32,32,.82);backdrop-filter:blur(10px);
+    border:1px solid var(--border);border-radius:12px;padding:12px;
+  }
+  .lbl{font-size:11px;letter-spacing:.10em;text-transform:uppercase;color:var(--text2);}
+
+  /* ---------- top bar ---------- */
+  #topbar{top:12px;left:12px;right:12px;display:flex;gap:8px;align-items:flex-start;justify-content:space-between;pointer-events:none;position:absolute;}
+  #hudLeft{pointer-events:auto;min-width:150px;}
+  #hudLeft .score{font-size:26px;font-weight:650;line-height:1;margin-top:4px;font-variant-numeric:tabular-nums;}
+  #hudLeft .grade{font-size:12px;color:var(--text2);margin-top:4px;}
+  .prog{height:6px;border-radius:4px;background:rgba(255,255,255,.12);margin-top:10px;overflow:hidden;}
+  .prog>i{display:block;height:100%;width:0%;background:var(--blue);border-radius:4px;transition:width .12s linear;}
+
+  #hudRight{pointer-events:auto;width:270px;max-width:46vw;}
+  .gauge{margin-bottom:10px;}
+  .gauge:last-child{margin-bottom:0;}
+  .gauge .row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:5px;}
+  .gauge .val{font-size:12px;font-variant-numeric:tabular-nums;color:var(--text);}
+  .gauge .val b{font-weight:650;}
+  .track{position:relative;height:12px;border-radius:6px;background:rgba(255,255,255,.10);overflow:hidden;}
+  .band{position:absolute;top:0;bottom:0;background:rgba(114,188,143,.32);border-left:1px solid rgba(114,188,143,.75);border-right:1px solid rgba(114,188,143,.75);}
+  .needle{position:absolute;top:-3px;bottom:-3px;width:3px;border-radius:2px;background:#fff;box-shadow:0 0 8px rgba(255,255,255,.5);transform:translateX(-1.5px);}
+  .gauge.ok .needle{background:var(--green);box-shadow:0 0 10px rgba(114,188,143,.7);}
+  .gauge.bad .needle{background:var(--red);box-shadow:0 0 10px rgba(233,115,104,.7);}
+  .tick{position:absolute;top:0;bottom:0;width:1px;background:rgba(255,255,255,.18);}
+
+  /* ---------- coach / feedback ---------- */
+  #coach{position:absolute;left:50%;transform:translateX(-50%);bottom:150px;max-width:min(560px,92vw);
+    text-align:center;font-size:14px;line-height:1.45;padding:10px 16px;border-radius:10px;
+    background:rgba(32,32,32,.86);border:1px solid var(--border);opacity:0;transition:opacity .18s;pointer-events:none;}
+  #coach.show{opacity:1;}
+  #coach.warn{border-color:rgba(222,146,85,.7);background:rgba(222,146,85,.16);}
+  #coach.err{border-color:rgba(233,115,104,.7);background:rgba(233,115,104,.16);}
+  #coach.good{border-color:rgba(114,188,143,.7);background:rgba(114,188,143,.14);}
+
+  /* ---------- controls ---------- */
+  #ctrls{position:absolute;left:12px;right:12px;bottom:12px;display:flex;gap:12px;align-items:flex-end;justify-content:space-between;pointer-events:none;}
+  .pad{pointer-events:auto;}
+  #anglePad{width:118px;height:118px;position:relative;padding:0;overflow:hidden;touch-action:none;}
+  #anglePad .grid{position:absolute;inset:0;background:
+     linear-gradient(rgba(255,255,255,.10) 1px, transparent 1px) 0 50%/100% 50%,
+     linear-gradient(90deg, rgba(255,255,255,.10) 1px, transparent 1px) 50% 0/50% 100%;}
+  #anglePad .zone{position:absolute;border:1px dashed rgba(114,188,143,.75);background:rgba(114,188,143,.14);border-radius:6px;}
+  #anglePad .knob{position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;
+    background:var(--blue);box-shadow:0 0 12px rgba(94,159,232,.75);border:2px solid #fff;}
+  #anglePad .cap{position:absolute;left:6px;top:5px;font-size:10px;letter-spacing:.08em;color:var(--text2);text-transform:uppercase;}
+  #anglePad .cap2{position:absolute;left:6px;bottom:5px;font-size:10px;color:var(--text2);}
+
+  #arcSlider{width:64px;height:190px;position:relative;padding:8px 8px 8px 8px;touch-action:none;}
+  #arcSlider .bar{position:absolute;left:50%;top:10px;bottom:26px;width:12px;margin-left:-6px;border-radius:8px;background:rgba(255,255,255,.10);overflow:hidden;}
+  #arcSlider .zone{position:absolute;left:0;right:0;background:rgba(114,188,143,.30);border-top:1px solid rgba(114,188,143,.8);border-bottom:1px solid rgba(114,188,143,.8);}
+  #arcSlider .knob{position:absolute;left:50%;width:38px;height:16px;margin:-8px 0 0 -19px;border-radius:8px;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.5);}
+  #arcSlider .cap{position:absolute;left:0;right:0;bottom:6px;text-align:center;font-size:10px;color:var(--text2);letter-spacing:.06em;text-transform:uppercase;}
+
+  #strike{pointer-events:auto;min-width:170px;min-height:64px;border-radius:14px;border:1px solid var(--border);
+    background:linear-gradient(180deg, rgba(222,146,85,.30), rgba(222,146,85,.14));color:#fff;
+    font-family:var(--font);font-size:15px;font-weight:600;letter-spacing:.02em;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;gap:3px;cursor:pointer;}
+  #strike small{font-weight:400;font-size:11px;color:var(--text2);}
+  #strike.on{background:linear-gradient(180deg, rgba(255,214,140,.55), rgba(222,146,85,.35));box-shadow:0 0 26px rgba(255,190,110,.45);}
+
+  /* ---------- buttons ---------- */
+  .btn{pointer-events:auto;min-height:36px;padding:8px 14px;border-radius:8px;border:1px solid var(--border);
+    background:rgba(56,56,54,.85);color:#fff;font-family:var(--font);font-size:13px;cursor:pointer;}
+  .btn:hover{background:var(--raised);}
+  .btn:focus-visible{outline:2px solid var(--blue);outline-offset:2px;}
+  .btn.primary{background:var(--blue);border-color:var(--blue);font-weight:600;}
+  .btn.primary:hover{background:#75AEEC;}
+  .btn.sel{border-color:var(--blue);background:rgba(94,159,232,.22);}
+  #tools{position:absolute;right:12px;top:0;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;pointer-events:none;}
+
+  /* ---------- overlays ---------- */
+  .overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:20px;
+    background:radial-gradient(120% 90% at 50% 30%, rgba(25,25,25,.80), rgba(10,10,10,.94));z-index:20;overflow:auto;}
+  .card{width:min(760px,100%);background:rgba(32,32,32,.96);border:1px solid var(--border);border-radius:14px;padding:clamp(18px,3vw,32px);}
+  .badge{display:inline-flex;align-items:center;gap:6px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--blue);border:1px solid rgba(94,159,232,.5);background:rgba(94,159,232,.12);padding:4px 10px;border-radius:999px;}
+  h1{font-size:clamp(24px,4.4vw,40px);line-height:1.08;margin:14px 0 8px;font-weight:680;letter-spacing:-.01em;}
+  h1 span{color:var(--orange);}
+  .sub{color:var(--text2);font-size:15px;line-height:1.55;margin:0 0 20px;max-width:62ch;}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:18px;}
+  .tile{border:1px solid var(--border);border-radius:10px;padding:12px 14px;background:rgba(255,255,255,.03);}
+  .tile h4{margin:0 0 6px;font-size:13px;letter-spacing:.04em;}
+  .tile p{margin:0;font-size:13px;line-height:1.5;color:var(--text2);}
+  .tile kbd{font-family:Menlo,Consolas,monospace;font-size:11px;background:rgba(255,255,255,.10);border:1px solid var(--border);border-radius:4px;padding:1px 5px;}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;}
+  .sep{height:1px;background:var(--border);margin:18px 0;}
+  table.rep{width:100%;border-collapse:collapse;font-size:13px;}
+  table.rep th,table.rep td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--border);}
+  table.rep th{color:var(--text2);font-weight:500;font-size:11px;letter-spacing:.08em;text-transform:uppercase;}
+  .pill{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid;}
+  .pill.g{color:var(--green);border-color:rgba(114,188,143,.6);background:rgba(114,188,143,.12);}
+  .pill.o{color:var(--orange);border-color:rgba(222,146,85,.6);background:rgba(222,146,85,.12);}
+  .pill.r{color:var(--red);border-color:rgba(233,115,104,.6);background:rgba(233,115,104,.12);}
+  .big{font-size:clamp(40px,8vw,68px);font-weight:700;line-height:1;letter-spacing:-.02em;}
+  ul.tips{margin:8px 0 0;padding-left:18px;font-size:13px;line-height:1.6;color:var(--text2);}
+  .hidden{display:none !important;}
+
+  @media (max-width:820px){
+    #hudRight{width:186px;padding:10px;}
+    #gWork{display:none;}
+    #tools .btn, #topbar .btn{font-size:12px;padding:8px 10px;min-height:40px;}
+    #strike{min-width:120px;min-height:58px;font-size:13px;}
+    #anglePad{width:100px;height:100px;}
+    #arcSlider{width:56px;}
+    .gauge .row{margin-bottom:4px;}
+    #coach{bottom:206px;font-size:13px;}
+    .grid2{grid-template-columns:1fr;}
+    #arcSlider{height:168px;}
+  }
+  @media (max-height:560px){
+    #arcSlider{height:130px;}
+    #anglePad{width:96px;height:96px;}
+    #coach{bottom:120px;}
+  }
+  @media (prefers-reduced-motion:reduce){ .prog>i{transition:none;} }
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="c"></canvas>
+
+  <!-- ================= HUD ================= -->
+  <div id="topbar" class="hidden">
+    <div id="hudLeft" class="panel">
+      <div class="lbl">Markah kualiti</div>
+      <div class="score" id="scoreVal">0<small style="font-size:13px;color:var(--text2)">%</small></div>
+      <div class="grade" id="gradeVal">Sedia — tekan &amp; tahan untuk cucuh arka</div>
+      <div class="prog"><i id="progBar"></i></div>
+      <div class="grade" id="progVal" style="margin-top:6px">Jarak kimpalan 0 / 110 mm</div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none">
+      <div class="row" style="justify-content:flex-end;pointer-events:auto">
+        <button class="btn" id="btnZoom">Zoom: Rapat</button>
+        <button class="btn" id="btnSound">Bunyi: On</button>
+        <button class="btn" id="btnRestart">Set semula</button>
+      </div>
+      <div id="hudRight" class="panel">
+        <div class="gauge" id="gSpeed">
+          <div class="row"><span class="lbl">1 · Kelajuan gerak</span><span class="val" id="vSpeed"><b>0.0</b> mm/s</span></div>
+          <div class="track"><div class="band"></div><div class="needle"></div></div>
+        </div>
+        <div class="gauge" id="gArc">
+          <div class="row"><span class="lbl">2 · Panjang arka</span><span class="val" id="vArc"><b>3.2</b> mm</span></div>
+          <div class="track"><div class="band"></div><div class="needle"></div></div>
+        </div>
+        <div class="gauge" id="gAng">
+          <div class="row"><span class="lbl">3 · Sudut rod (gerak)</span><span class="val" id="vAng"><b>10</b>°</span></div>
+          <div class="track"><div class="band"></div><div class="needle"></div></div>
+        </div>
+        <div class="gauge" id="gWork">
+          <div class="row"><span class="lbl">3b · Sudut kerja</span><span class="val" id="vWork"><b>90</b>°</span></div>
+          <div class="track"><div class="band"></div><div class="needle"></div></div>
+        </div>
+        <div class="gauge" id="gLane">
+          <div class="row"><span class="lbl">4 · Laluan HAZ</span><span class="val" id="vLane"><b>0.0</b> mm</span></div>
+          <div class="track"><div class="tick" style="left:50%"></div><div class="band"></div><div class="needle"></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="coach"></div>
+
+  <div id="ctrls" class="hidden">
+    <div id="anglePad" class="panel pad">
+      <div class="grid"></div>
+      <div class="zone" id="angZone"></div>
+      <div class="knob" id="angKnob"></div>
+      <div class="cap">Sudut rod</div>
+      <div class="cap2" id="angCap2">10° / 90°</div>
+    </div>
+
+    <button id="strike" class="pad">CUCUH ARKA<small>tekan &amp; tahan</small></button>
+
+    <div id="arcSlider" class="panel pad">
+      <div class="bar"><div class="zone" id="arcZone"></div></div>
+      <div class="knob" id="arcKnob"></div>
+      <div class="cap">Arka <span id="arcCap">3.2</span>mm</div>
+    </div>
+  </div>
+
+  <!-- ================= INTRO ================= -->
+  <div class="overlay" id="intro">
+    <div class="card">
+      <span class="badge">● 3D 4K · SMAW · Kedudukan 3G</span>
+      <h1>WELDING <span>SIMULATOR</span> 3D<br />Kimpalan Arka Elektrod Bersalut</h1>
+      <p class="sub">Latih 4 kemahiran asas juruk kimpal: <b>kelajuan gerak</b>, <b>panjang arka</b>, <b>sudut rod</b> dan <b>ketepatan laluan HAZ</b>. Kamera akan zum automatik ke kolam kimpalan (weld pool) sebaik sesi bermula.</p>
+
+      <div class="grid2">
+        <div class="tile">
+          <h4>🖱️ Desktop</h4>
+          <p>Gerakkan <b>tetikus</b> untuk memandu hujung elektrod (atas = maju). <b>Tahan klik kiri</b> untuk cucuh arka. <b>Skrol</b> = panjang arka. <b>Klik kanan / Shift + gerak</b> = sudut rod.</p>
+        </div>
+        <div class="tile">
+          <h4>📱 Mudah alih</h4>
+          <p>Satu <b>jari</b> pada plat untuk memandu elektrod &amp; arka terus menyala. <b>Slider kanan</b> = panjang arka. <b>Pad kiri</b> = sudut rod.</p>
+        </div>
+      </div>
+
+      <div class="sep"></div>
+
+      <div class="row" style="gap:18px;align-items:flex-start">
+        <div>
+          <div class="lbl" style="margin-bottom:6px">Tahap kesukaran</div>
+          <div class="row">
+            <button class="btn" data-diff="mudah">Mudah</button>
+            <button class="btn sel" data-diff="sederhana">Sederhana</button>
+            <button class="btn" data-diff="pakar">Pakar</button>
+          </div>
+        </div>
+        <div>
+          <div class="lbl" style="margin-bottom:6px">Arah kimpalan 3G</div>
+          <div class="row">
+            <button class="btn sel" data-axis="vertical">Menegak naik (3G)</button>
+            <button class="btn" data-axis="horizontal">Mendatar</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sep"></div>
+      <div class="row">
+        <button class="btn primary" id="btnStart" style="min-height:48px;padding:12px 28px;font-size:15px">▶ MULA KIMPAL</button>
+        <button class="btn" id="btnDemo" style="min-height:48px">Tonton demo auto</button>
+        <span style="font-size:12px;color:var(--text2)">Plat lembut 10 mm · elektrod E6013 Ø3.2 mm · sambungan temu beralur V</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= REPORT ================= -->
+  <div class="overlay hidden" id="report">
+    <div class="card">
+      <span class="badge" id="repBadge">Laporan pemeriksaan visual (VT)</span>
+      <div class="row" style="align-items:flex-end;gap:18px;margin:14px 0 6px">
+        <div class="big" id="repScore">0%</div>
+        <div>
+          <div id="repGrade" style="font-size:20px;font-weight:650">—</div>
+          <div id="repNote" style="font-size:13px;color:var(--text2)">—</div>
+        </div>
+      </div>
+      <div class="sep"></div>
+      <table class="rep">
+        <thead><tr><th>Parameter</th><th>Bacaan anda</th><th>Julat piawai</th><th>Dalam julat</th><th></th></tr></thead>
+        <tbody id="repBody"></tbody>
+      </table>
+      <div class="sep"></div>
+      <div class="lbl">Kecacatan dikesan</div>
+      <div class="row" id="repDefects" style="margin-top:8px"></div>
+      <div class="lbl" style="margin-top:18px">Nasihat penambahbaikan</div>
+      <ul class="tips" id="repTips"></ul>
+      <div class="sep"></div>
+      <div class="row">
+        <button class="btn primary" id="btnAgain" style="min-height:46px;padding:12px 24px">↻ Cuba lagi</button>
+        <button class="btn" id="btnMenu" style="min-height:46px">Menu utama</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* =====================================================================
+   WELDING SIMULATOR 3D — SMAW 3G
+   Enjin 3D ringan (perspective projection + painter's algorithm) di atas
+   Canvas2D supaya fail ini 100% self-contained tanpa CDN.
+   Unit dunia = milimeter.
+   ===================================================================== */
+
+/* ---------- vektor ---------- */
+const V = {
+  add:(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]],
+  sub:(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],
+  mul:(a,s)=>[a[0]*s,a[1]*s,a[2]*s],
+  dot:(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],
+  cross:(a,b)=>[a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0]],
+  len:a=>Math.hypot(a[0],a[1],a[2]),
+  norm:a=>{const l=Math.hypot(a[0],a[1],a[2])||1;return [a[0]/l,a[1]/l,a[2]/l];},
+  lerp:(a,b,t)=>[a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t, a[2]+(b[2]-a[2])*t],
+};
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const lerp=(a,b,t)=>a+(b-a)*t;
+const smooth=(a,b,rate,dt)=>a+(b-a)*(1-Math.exp(-rate*dt));
+
+/* ---------- kanvas ---------- */
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d');
+let W=0,H=0,DPR=1, quality=1;
+function resize(){
+  const r = cv.getBoundingClientRect();
+  const maxPix = 3840*2160;                     // sokongan sehingga 4K
+  DPR = Math.min(window.devicePixelRatio||1, 2.5)*quality;
+  let w = Math.max(320, r.width), h = Math.max(240, r.height);
+  if (w*h*DPR*DPR > maxPix) DPR = Math.sqrt(maxPix/(w*h));
+  cv.width = Math.floor(w*DPR); cv.height = Math.floor(h*DPR);
+  W = w; H = h;
+}
+window.addEventListener('resize', resize);
+
+/* ---------- tetapan permainan ---------- */
+const PATH_LEN = 110;         // panjang kimpalan (mm)
+const DIFF = {
+  mudah:     {lane:3.6, sp:[2.0,4.8], arc:[1.6,4.6], ang:[2,26], work:[76,104], guide:true,  label:'Mudah'},
+  sederhana: {lane:2.5, sp:[2.5,4.2], arc:[2.0,4.0], ang:[5,20], work:[80,100], guide:true,  label:'Sederhana'},
+  pakar:     {lane:1.6, sp:[2.8,3.9], arc:[2.4,3.6], ang:[7,16], work:[84,96],  guide:false, label:'Pakar'},
+};
+
+const S = {
+  mode:'intro', diff:'sederhana', axis:'vertical', demo:false,
+  t:0, runT:0,
+  travel:0, travelMax:0, lateral:0, speed:0,
+  arcLen:3.2, travelAngle:10, workAngle:90,
+  arcOn:false, arcI:0, heatPool:0,
+  rodLeft:250,
+  camMode:'rapat', camBlend:0, camEye:[0,0,0], camTarget:[0,0,0],
+  acc:{tot:0, sp:0, arc:0, ang:0, work:0, lane:0, spSum:0, arcSum:0, angSum:0, workSum:0, laneAbs:0, n:0},
+  defects:{}, lastDefect:0,
+  bead:[], sparks:[], smoke:[], spatter:[],
+  finished:false,
+};
+
+/* paksi kimpalan */
+function basis(){
+  if (S.axis==='vertical') return {O:[0,6,0], P:[0,1,0], L:[1,0,0], N:[0,0,1]};
+  return {O:[-55,58,0], P:[1,0,0], L:[0,-1,0], N:[0,0,1]};
+}
+function world(a,b,z){ const B=basis();
+  return [ B.O[0]+B.P[0]*a+B.L[0]*b+B.N[0]*z,
+           B.O[1]+B.P[1]*a+B.L[1]*b+B.N[1]*z,
+           B.O[2]+B.P[2]*a+B.L[2]*b+B.N[2]*z ];
+}
+const arcPoint = ()=> world(S.travel, S.lateral, 0);
+
+/* =====================================================================
+   GEOMETRI: plat beralur V + bengkel
+   ===================================================================== */
+let plateQuads=[], sceneQuads=[], grooveQuads=[];
+const GROOVE = 2.4;            // separuh bukaan alur (mm)
+
+function buildPlate(){
+  plateQuads=[]; grooveQuads=[];
+  const aMin=-26, aMax=PATH_LEN+26, bMax=92;
+  const na=16, nb=11;
+  for (const side of [-1,1]){
+    const b0 = side<0 ? -bMax : GROOVE, b1 = side<0 ? -GROOVE : bMax;
+    for (let i=0;i<na;i++){
+      for (let j=0;j<nb;j++){
+        const a1=lerp(aMin,aMax,i/na), a2=lerp(aMin,aMax,(i+1)/na);
+        // padatkan grid berhampiran alur untuk cahaya lebih halus
+        const f1=Math.pow(j/nb,1.7), f2=Math.pow((j+1)/nb,1.7);
+        const bb1 = side<0 ? lerp(b1,b0,f1) : lerp(b0,b1,f1);
+        const bb2 = side<0 ? lerp(b1,b0,f2) : lerp(b0,b1,f2);
+        const p=[world(a1,bb1,0),world(a2,bb1,0),world(a2,bb2,0),world(a1,bb2,0)];
+        const gray = 0.325 + 0.012*Math.sin(i*5.3+j*0.7) + 0.008*Math.cos(j*3.1);
+        plateQuads.push({p, c:[gray*0.98,gray*0.99,gray*1.06], heat:0,
+          ctr:V.mul(V.add(V.add(p[0],p[1]),V.add(p[2],p[3])),0.25), n:[0,0,1], mill:true});
+      }
+    }
+    // muka serong alur (bevel)
+    for (let i=0;i<na;i++){
+      const a1=lerp(aMin,aMax,i/na), a2=lerp(aMin,aMax,(i+1)/na);
+      const bo = side*GROOVE, bi = side*0.35;
+      const p=[world(a1,bo,0),world(a2,bo,0),world(a2,bi,-5.2),world(a1,bi,-5.2)];
+      grooveQuads.push({p, c:[0.20,0.20,0.23], heat:0,
+        ctr:V.mul(V.add(V.add(p[0],p[1]),V.add(p[2],p[3])),0.25),
+        n:V.norm([ -side*0.62,0,0.78 ].map((x,k)=>k===0?-side*0.62:(k===2?0.78:0))), bevel:true});
+    }
+    // tepi atas plat (ketebalan)
+    const p=[world(aMax,side*GROOVE,0),world(aMax,side*bMax,0),world(aMax,side*bMax,-10),world(aMax,side*GROOVE,-10)];
+    sceneQuads.push({p,c:[0.22,0.22,0.24],ctr:V.mul(V.add(V.add(p[0],p[1]),V.add(p[2],p[3])),0.25),n:V.norm(V.sub(world(aMax+1,0,0),world(aMax,0,0)))});
+  }
+}
+
+function box(cx,cy,cz,sx,sy,sz,col,rot){
+  const q=[];
+  const c=(x,y,z)=>{ let p=[x*sx/2,y*sy/2,z*sz/2];
+    if(rot){ const co=Math.cos(rot),si=Math.sin(rot); p=[p[0]*co+p[2]*si, p[1], -p[0]*si+p[2]*co]; }
+    return [cx+p[0],cy+p[1],cz+p[2]];
+  };
+  const f=(a,b,d,e,shade)=>{ const p=[a,b,d,e];
+    const n=V.norm(V.cross(V.sub(b,a),V.sub(d,a)));
+    q.push({p,c:col.map(v=>v*shade),ctr:V.mul(V.add(V.add(p[0],p[1]),V.add(p[2],p[3])),0.25),n});
+  };
+  f(c(-1,1,1),c(1,1,1),c(1,-1,1),c(-1,-1,1),1.00);      // depan
+  f(c(-1,1,-1),c(-1,1,1),c(-1,-1,1),c(-1,-1,-1),0.78);  // kiri
+  f(c(1,1,1),c(1,1,-1),c(1,-1,-1),c(1,-1,1),0.72);      // kanan
+  f(c(-1,1,-1),c(1,1,-1),c(1,1,1),c(-1,1,1),1.15);      // atas
+  return q;
+}
+
+function buildScene(){
+  sceneQuads=[];
+  // dinding bengkel (papan berpetak, disegmenkan supaya cahaya arka nampak beransur)
+  const wz=-330, nx=10, ny=7;
+  for(let i=0;i<nx;i++) for(let j=0;j<ny;j++){
+    const x1=lerp(-620,620,i/nx), x2=lerp(-620,620,(i+1)/nx);
+    const y1=lerp(-150,470,j/ny), y2=lerp(-150,470,(j+1)/ny);
+    const t=(i+j)%2?0.115:0.135;
+    sceneQuads.push({p:[[x1,y2,wz],[x2,y2,wz],[x2,y1,wz],[x1,y1,wz]],
+      c:[t*1.02,t*1.06,t*1.12], ctr:[(x1+x2)/2,(y1+y2)/2,wz], n:[0,0,1]});
+  }
+  // lantai konkrit
+  const fy=-152, fn=9;
+  for(let i=0;i<fn;i++) for(let j=0;j<fn;j++){
+    const x1=lerp(-620,620,i/fn), x2=lerp(-620,620,(i+1)/fn);
+    const z1=lerp(wz,330,j/fn), z2=lerp(wz,330,(j+1)/fn);
+    const t=0.085+0.02*((i*3+j)%3)/2;
+    sceneQuads.push({p:[[x1,fy,z1],[x2,fy,z1],[x2,fy,z2],[x1,fy,z2]],
+      c:[t*1.05,t,t*0.95], ctr:[(x1+x2)/2,fy,(z1+z2)/2], n:[0,1,0]});
+  }
+  // meja kerja + jig penyangkut plat (plat 3G berdiri menegak)
+  sceneQuads.push(...box(0,-72,-30, 300,14,150, [0.20,0.15,0.11]));      // meja atas
+  sceneQuads.push(...box(-130,-115,-30, 16,72,16, [0.13,0.13,0.14]));
+  sceneQuads.push(...box(130,-115,-30, 16,72,16, [0.13,0.13,0.14]));
+  sceneQuads.push(...box(-118,10,-24, 14,150,12, [0.16,0.16,0.18]));     // tiang jig
+  sceneQuads.push(...box(118,10,-24, 14,150,12, [0.16,0.16,0.18]));
+  // silinder gas + troli (kanan)
+  sceneQuads.push(...box(330,-40,-140, 60,220,60, [0.30,0.09,0.08], 0.25));
+  sceneQuads.push(...box(330,80,-140, 26,40,26, [0.28,0.27,0.24], 0.25));
+  // kabinet alat (kiri)
+  sceneQuads.push(...box(-330,-70,-150, 130,160,70, [0.11,0.16,0.21], -0.2));
+  sceneQuads.push(...box(-330,-20,-113, 100,6,2, [0.24,0.30,0.36], -0.2));
+  sceneQuads.push(...box(-330,-70,-113, 100,6,2, [0.24,0.30,0.36], -0.2));
+  // mesin kimpal SMAW
+  sceneQuads.push(...box(190,-95,-190, 90,110,70, [0.14,0.14,0.16], -0.12));
+  sceneQuads.push(...box(190,-60,-155, 30,18,2, [0.55,0.42,0.16], -0.12));
+  // papan tanda kuning di dinding
+  sceneQuads.push({p:[[-250,300,wz+2],[-90,300,wz+2],[-90,215,wz+2],[-250,215,wz+2]],
+    c:[0.34,0.28,0.10], ctr:[-170,257,wz+2], n:[0,0,1]});
+  sceneQuads.push({p:[[120,320,wz+2],[300,320,wz+2],[300,250,wz+2],[120,250,wz+2]],
+    c:[0.13,0.20,0.26], ctr:[210,285,wz+2], n:[0,0,1]});
+  // lampu siling
+  sceneQuads.push({p:[[-140,430,-120],[140,430,-120],[140,430,-40],[-140,430,-40]],
+    c:[0.62,0.62,0.58], ctr:[0,430,-80], n:[0,-1,0], emis:0.55});
+  buildPlate();
+}
+buildScene();
+
+/* =====================================================================
+   KAMERA
+   ===================================================================== */
+function camPreset(){
+  const ap = arcPoint();
+  const B = basis();
+  if (S.camMode==='luas')  return {eye:[230,165,500], target:[0,60,-20], fov:44};
+  if (S.camMode==='sedang'){
+    const t=V.add(ap, V.mul(B.P, 16));
+    return {eye:V.add(t,[104,76,196]), target:t, fov:34};
+  }
+  const t=V.add(ap, V.mul(B.P, 12));
+  return {eye:V.add(t,[72,54,126]), target:t, fov:33};
+}
+let cam = {eye:[210,150,470], target:[0,60,-20], fov:44, x:[1,0,0], y:[0,1,0], z:[0,0,1], f:1};
+function updateCam(dt){
+  const p = camPreset();
+  let eye=p.eye, target=p.target, fov=p.fov;
+  if (S.camBlend<1){ // zum automatik masuk ke weld pool bila mula
+    const k = 1-Math.pow(1-S.camBlend, 3);
+    eye = V.lerp([260,190,560], p.eye, k);
+    target = V.lerp([0,60,-20], p.target, k);
+    fov = lerp(46, p.fov, k);
+  }
+  const rate = S.camBlend<1 ? 26 : 7;
+  cam.eye = [smooth(cam.eye[0],eye[0],rate,dt), smooth(cam.eye[1],eye[1],rate,dt), smooth(cam.eye[2],eye[2],rate,dt)];
+  cam.target=[smooth(cam.target[0],target[0],rate,dt), smooth(cam.target[1],target[1],rate,dt), smooth(cam.target[2],target[2],rate,dt)];
+  cam.fov = smooth(cam.fov, fov, rate, dt);
+  cam.z = V.norm(V.sub(cam.eye, cam.target));
+  cam.x = V.norm(V.cross([0,1,0], cam.z));
+  cam.y = V.cross(cam.z, cam.x);
+  cam.f = (H/2)/Math.tan(cam.fov*Math.PI/360);
+}
+function project(p){
+  const d=V.sub(p,cam.eye);
+  const vx=V.dot(d,cam.x), vy=V.dot(d,cam.y), vz=-V.dot(d,cam.z);
+  if (vz<=1) return null;
+  return [W/2 + cam.f*vx/vz, H/2 - cam.f*vy/vz, vz];
+}
+
+/* =====================================================================
+   PENCAHAYAAN
+   ===================================================================== */
+function shade(q){
+  const ap = arcPoint();
+  const arcOn = S.arcI>0.03;
+  const helmet = arcOn ? 0.30 : 1.0;                    // topeng auto-gelap
+  const amb = 0.22*helmet + 0.05;
+  const Ldir = V.norm([0.28,0.88,0.38]);
+  const room = 0.55*helmet*Math.max(0, V.dot(q.n, Ldir));
+  const fill = 0.18*helmet*Math.max(0, V.dot(q.n, V.norm([-0.4,0.25,0.88])));
+  if (q.flat){
+    const dd=V.len(V.sub(ap,q.ctr));
+    const kk = 0.42 + 0.30*helmet + S.arcI*1.05/(1+dd*dd/2600);
+    const rr=clamp(q.c[0]*kk+(q.emis||0),0,1), gg=clamp(q.c[1]*kk*0.99+(q.emis||0)*0.9,0,1), bb=clamp(q.c[2]*kk*0.96+(q.emis||0)*0.7,0,1);
+    return 'rgb('+(rr*255|0)+','+(gg*255|0)+','+(bb*255|0)+')';
+  }
+  const toArc = V.sub(ap, q.ctr);
+  const d = V.len(toArc);
+  const l = V.mul(toArc, 1/(d||1));
+  const nl = Math.max(0, V.dot(q.n, l));
+  const fall = 1/(1 + d*d/5200);
+  const arc = S.arcI*2.35*nl*fall;
+  const k = amb + room + fill;
+  let r = q.c[0]*k + 1.00*arc*q.c[0]*1.9 + (q.emis||0);
+  let g = q.c[1]*k + 0.86*arc*q.c[1]*1.9 + (q.emis||0)*0.98;
+  let b = q.c[2]*k + 0.62*arc*q.c[2]*1.9 + (q.emis||0)*0.92;
+  if (q.heat>0.01){ const h=q.heat; r+=h*0.62; g+=h*h*0.26; b+=h*h*h*0.08; }
+  r=r/(1+r*0.55)*1.42; g=g/(1+g*0.55)*1.42; b=b/(1+b*0.55)*1.42;
+  return 'rgb('+(clamp(r,0,1)*255|0)+','+(clamp(g,0,1)*255|0)+','+(clamp(b,0,1)*255|0)+')';
+}
+
+/* =====================================================================
+   BEAD / KOLAM KIMPALAN
+   ===================================================================== */
+function beadColor(hot){
+  // hot: 1 = cair, 0 = sejuk (dengan sisa slag kelabu)
+  if (hot>0.75){ const t=(hot-0.75)/0.25; return [1, lerp(0.80,0.98,t), lerp(0.35,0.75,t)]; }
+  if (hot>0.45){ const t=(hot-0.45)/0.30; return [1, lerp(0.42,0.80,t), lerp(0.05,0.35,t)]; }
+  if (hot>0.18){ const t=(hot-0.18)/0.27; return [lerp(0.52,1,t), lerp(0.14,0.42,t), lerp(0.06,0.05,t)]; }
+  const t=hot/0.18; return [lerp(0.62,0.72,t), lerp(0.60,0.30,t), lerp(0.60,0.14,t)];
+}
+
+function pushBeadSample(){
+  const D=DIFF[S.diff];
+  const sp=S.speed, arc=S.arcLen;
+  let w = 5.0 + (3.3-sp)*0.85 + (arc-3)*0.30;
+  w = clamp(w, 2.6, 10.5);
+  let h = 2.5 - (sp-3.2)*0.42 - Math.abs(arc-3)*0.18;
+  h = clamp(h, 0.5, 3.6);
+  let flaw = null;
+  if (Math.abs(S.lateral)>D.lane) flaw='fusion';
+  else if (arc>D.arc[1]+1.2) flaw='porosity';
+  else if (arc<D.arc[0]-0.9) flaw='stub';
+  else if (sp>D.sp[1]+1.1) flaw='undercut';
+  else if (sp<D.sp[0]-1.0) flaw='burn';
+  else if (S.travelAngle<D.ang[0]-6||S.travelAngle>D.ang[1]+8||Math.abs(S.workAngle-90)>Math.abs(D.work[1]-90)+9) flaw='slag';
+  S.bead.push({a:S.travel, b:S.lateral, w, h, hot:1, flaw});
+  if (S.bead.length>420) S.bead.shift();
+}
+
+function drawBead(polys){
+  for (let i=1;i<S.bead.length;i++){
+    const s0=S.bead[i-1], s1=S.bead[i];
+    if (Math.abs(s1.a-s0.a)>6) continue;
+    const hot=(s0.hot+s1.hot)/2;
+    const c=beadColor(hot);
+    const rip = 0.86 + 0.14*Math.sin(i*1.9);
+    const p=[ world(s0.a, s0.b-s0.w/2, s0.h*0.55), world(s1.a, s1.b-s1.w/2, s1.h*0.55),
+              world(s1.a, s1.b+s1.w/2, s1.h*0.55), world(s0.a, s0.b+s0.w/2, s0.h*0.55) ];
+    const ctr = V.mul(V.add(V.add(p[0],p[1]),V.add(p[2],p[3])),0.25);
+    let col=[c[0]*rip*0.60, c[1]*rip*0.60, c[2]*rip*0.60];
+    let emis = hot*hot*0.85;
+    if (s1.flaw==='porosity' && i%3===0){ col=[0.16,0.13,0.12]; emis*=0.4; }
+    if (s1.flaw==='fusion'){ col=[col[0]*0.6, col[1]*0.55, col[2]*0.6]; }
+    if (s1.flaw==='burn'){ col=[0.10,0.08,0.08]; }
+    polys.push({p, c:col, ctr, n:[0,0,1], emis, heat:hot*0.55, bias:-0.4});
+    // garis riak permukaan
+    if (i%2===0){
+      const q=[ world(s1.a-0.15, s1.b-s1.w/2*0.9, s1.h*0.62), world(s1.a+0.15, s1.b-s1.w/2*0.9, s1.h*0.62),
+                world(s1.a+0.15, s1.b+s1.w/2*0.9, s1.h*0.62), world(s1.a-0.15, s1.b+s1.w/2*0.9, s1.h*0.62) ];
+      polys.push({p:q, c:[col[0]*1.5+0.05,col[1]*1.5+0.03,col[2]*1.5+0.03], emis:emis*0.7,
+        ctr:V.mul(V.add(V.add(q[0],q[1]),V.add(q[2],q[3])),0.25), n:[0,0,1], bias:-0.8});
+    }
+  }
+}
+
+/* laluan panduan HAZ */
+function drawLane(polys){
+  const D=DIFF[S.diff];
+  if (!D.guide) return;
+  const lane=D.lane;
+  for (let i=0;i<26;i++){
+    if (i%2) continue;                                  // garisan panduan putus-putus
+    const a1=lerp(-4,PATH_LEN+4,i/26), a2=lerp(-4,PATH_LEN+4,(i+1.35)/26);
+    for (const s of [-1,1]){
+      const q=[world(a1,s*lane-0.28,0.18),world(a2,s*lane-0.28,0.18),world(a2,s*lane+0.28,0.18),world(a1,s*lane+0.28,0.18)];
+      polys.push({p:q,c:[0.10,0.34,0.22],ctr:V.mul(V.add(V.add(q[0],q[1]),V.add(q[2],q[3])),0.25),
+        n:[0,0,1],emis:0.34,bias:-0.3,flat:true});
+    }
+  }
+}
+
+/* elektrod + pemegang */
+function rodDir(){
+  const B=basis();
+  const th = S.travelAngle*Math.PI/180;
+  const wk = (S.workAngle-90)*Math.PI/180;
+  let d = V.add(V.add(V.mul(B.N, Math.cos(th)*Math.cos(wk)), V.mul(B.P, -Math.sin(th))), V.mul(B.L, Math.sin(wk)));
+  return V.norm(d);
+}
+function drawRod(polys){
+  const B=basis();
+  const d=rodDir();
+  const tip = V.add(arcPoint(), V.mul(B.N, S.arcLen));
+  const rl = clamp(S.rodLeft, 55, 260);
+  const end = V.add(tip, V.mul(d, rl));
+  const side = V.norm(V.cross(d, cam.z));
+  const seg=(p0,p1,r0,r1,col,emis)=>{
+    const p=[V.add(p0,V.mul(side,r0)), V.add(p1,V.mul(side,r1)), V.sub(p1,V.mul(side,r1)), V.sub(p0,V.mul(side,r0))];
+    polys.push({p, c:col, ctr:V.mul(V.add(V.add(p[0],p[1]),V.add(p[2],p[3])),0.25), n:V.mul(cam.z,1), emis:emis||0, bias:-2, flat:true});
+  };
+  // hujung membara
+  const t1=V.add(tip,V.mul(d,3.5));
+  seg(tip,t1,1.5,1.7,[1,0.62,0.18], S.arcI*0.9+0.12);
+  // salutan flux
+  const t2=V.add(tip,V.mul(d, rl*0.98));
+  seg(t1,t2,1.65,1.75,[0.30,0.28,0.25],0);
+  // pemegang elektrod
+  const h0=V.add(tip,V.mul(d, rl));
+  const h1=V.add(tip,V.mul(d, rl+62));
+  seg(h0,h1,7.5,9.5,[0.22,0.06,0.05],0);
+  const h2=V.add(tip,V.mul(d, rl+62+70));
+  seg(h1,h2,6.5,5.0,[0.10,0.10,0.11],0);
+  // kabel
+  const c1=V.add(h2, V.mul(d, 40)); const c2=V.add(c1,[ -30, -120, 60]);
+  seg(h2,c1,4.2,4.0,[0.07,0.07,0.08],0); seg(c1,c2,4.0,3.6,[0.06,0.06,0.07],0);
+}
+
+/* =====================================================================
+   PARTIKEL
+   ===================================================================== */
+function spawnParticles(dt){
+  if (!S.arcOn) return;
+  const ap=arcPoint(), B=basis();
+  const n = 1 + Math.random()*3;
+  for (let i=0;i<n;i++){
+    const v = V.add(V.add(V.mul(B.N, 40+Math.random()*180), V.mul(B.P, (Math.random()-0.72)*260)), V.mul(B.L,(Math.random()-0.5)*300));
+    S.sparks.push({p:V.add(ap, V.mul(B.N, 1+Math.random()*3)), v, life:0.35+Math.random()*0.85, age:0, sz:0.7+Math.random()*1.6});
+  }
+  if (Math.random()<0.30*dt*60/10){
+    S.smoke.push({p:V.add(ap,V.mul(B.N,4)), r:3+Math.random()*4, age:0, life:1.4+Math.random()*1.4,
+      vx:(Math.random()-0.5)*18, vy:36+Math.random()*40});
+  }
+  // spatter melekat pada plat
+  const bad = S.arcLen>DIFF[S.diff].arc[1] || Math.abs(S.lateral)>DIFF[S.diff].lane;
+  if (Math.random() < (bad?0.5:0.10)){
+    S.spatter.push({a:S.travel+(Math.random()-0.5)*10, b:S.lateral+(Math.random()-0.5)*22, r:0.22+Math.random()*0.5, hot:1});
+    if (S.spatter.length>260) S.spatter.shift();
+  }
+}
+function stepParticles(dt){
+  for (let i=S.sparks.length-1;i>=0;i--){
+    const s=S.sparks[i]; s.age+=dt;
+    if (s.age>s.life){ S.sparks.splice(i,1); continue; }
+    s.v[1]-=1500*dt; s.v=V.mul(s.v,1-1.4*dt);
+    s.p=V.add(s.p, V.mul(s.v, dt));
+    if (s.p[2]<0.4 && Math.abs(s.v[2])>0) s.v[2]=Math.abs(s.v[2])*0.4;
+  }
+  for (let i=S.smoke.length-1;i>=0;i--){
+    const m=S.smoke[i]; m.age+=dt;
+    if (m.age>m.life){ S.smoke.splice(i,1); continue; }
+    m.p=[m.p[0]+m.vx*dt, m.p[1]+m.vy*dt, m.p[2]+8*dt]; m.r+=14*dt;
+  }
+  for (const s of S.spatter) s.hot=Math.max(0, s.hot-dt*0.7);
+}
+
+/* =====================================================================
+   MEKANIK KAWALAN
+   ===================================================================== */
+const pointer={x:0.5,y:0.5,active:false,down:false,id:null};
+const angleDrag={active:false};
+let lastTravel=0, speedSmooth=0;
+
+function pointerToTip(nx,ny){
+  // nx, ny dinormalkan 0..1 pada kanvas
+  const trAxis = (S.axis==='vertical') ? (1-ny) : nx;
+  const latAxis = (S.axis==='vertical') ? nx : ny;
+  const tr = trAxis*142 - 16;
+  const lat = (latAxis-0.5)*30;
+  S.travel = clamp(tr, -6, PATH_LEN+6);
+  S.lateral = clamp(lat, -15, 15);
+}
+
+function setArcFromY(fy){ S.arcLen = clamp(lerp(9.5, 0.6, fy), 0.6, 9.5); }
+function setAnglesFromPad(fx,fy){
+  S.workAngle = clamp(lerp(62, 118, fx), 62, 118);
+  S.travelAngle = clamp(lerp(42, -6, fy), -6, 42);
+}
+
+/* ---------- input kanvas ---------- */
+function canvasPos(e){
+  const r=cv.getBoundingClientRect();
+  return [clamp((e.clientX-r.left)/r.width,0,1), clamp((e.clientY-r.top)/r.height,0,1)];
+}
+cv.addEventListener('pointermove', e=>{
+  if (S.mode!=='welding'||S.demo) return;
+  const [nx,ny]=canvasPos(e);
+  if (e.shiftKey || (e.buttons&2)){ setAnglesFromPad(nx, ny); return; }
+  pointer.x=nx; pointer.y=ny; pointer.active=true;
+  pointerToTip(nx,ny);
+  if (e.pointerType!=='mouse' && e.buttons) S.arcOn=true;
+});
+cv.addEventListener('pointerdown', e=>{
+  if (S.mode!=='welding'||S.demo) return;
+  cv.setPointerCapture(e.pointerId);
+  const [nx,ny]=canvasPos(e);
+  if (e.button===2 || e.shiftKey){ setAnglesFromPad(nx,ny); return; }
+  pointer.x=nx; pointer.y=ny; pointer.active=true; pointerToTip(nx,ny);
+  S.arcOn=true; strikeBtn.classList.add('on');
+});
+const endArc = ()=>{ if(!S.demo){ S.arcOn=false; strikeBtn.classList.remove('on'); } };
+cv.addEventListener('pointerup', endArc);
+cv.addEventListener('pointercancel', endArc);
+cv.addEventListener('pointerleave', e=>{ if(e.pointerType!=='mouse') endArc(); });
+cv.addEventListener('contextmenu', e=>e.preventDefault());
+cv.addEventListener('wheel', e=>{
+  if (S.mode!=='welding') return;
+  e.preventDefault();
+  S.arcLen = clamp(S.arcLen + e.deltaY*0.006, 0.6, 9.5);
+}, {passive:false});
+
+/* ---------- butang cucuh arka ---------- */
+const strikeBtn=document.getElementById('strike');
+const hold=(el,on,off)=>{
+  el.addEventListener('pointerdown',e=>{e.preventDefault(); el.setPointerCapture(e.pointerId); on(e);});
+  el.addEventListener('pointerup',e=>{off&&off(e);});
+  el.addEventListener('pointercancel',e=>{off&&off(e);});
+};
+hold(strikeBtn, ()=>{ if(S.demo) return; S.arcOn=true; strikeBtn.classList.add('on'); },
+                ()=>{ if(S.demo) return; S.arcOn=false; strikeBtn.classList.remove('on'); });
+
+/* ---------- slider panjang arka ---------- */
+const arcSl=document.getElementById('arcSlider'), arcKnob=document.getElementById('arcKnob'),
+      arcZone=document.getElementById('arcZone'), arcCap=document.getElementById('arcCap');
+function arcSlide(e){
+  const r=arcSl.getBoundingClientRect();
+  const top=r.top+10, bot=r.bottom-26;
+  setArcFromY(clamp((e.clientY-top)/(bot-top),0,1));
+}
+let arcDragging=false;
+arcSl.addEventListener('pointerdown',e=>{e.preventDefault();arcSl.setPointerCapture(e.pointerId);arcDragging=true;arcSlide(e);});
+arcSl.addEventListener('pointermove',e=>{ if(arcDragging){e.preventDefault();arcSlide(e);} });
+arcSl.addEventListener('pointerup',()=>arcDragging=false);
+arcSl.addEventListener('pointercancel',()=>arcDragging=false);
+
+/* ---------- pad sudut rod ---------- */
+const pad=document.getElementById('anglePad'), knob=document.getElementById('angKnob'),
+      zone=document.getElementById('angZone'), angCap2=document.getElementById('angCap2');
+function padMove(e){
+  const r=pad.getBoundingClientRect();
+  setAnglesFromPad(clamp((e.clientX-r.left)/r.width,0,1), clamp((e.clientY-r.top)/r.height,0,1));
+}
+let padDragging=false;
+pad.addEventListener('pointerdown',e=>{e.preventDefault();pad.setPointerCapture(e.pointerId);padDragging=true;padMove(e);});
+pad.addEventListener('pointermove',e=>{ if(padDragging){e.preventDefault();padMove(e);} });
+pad.addEventListener('pointerup',()=>padDragging=false);
+pad.addEventListener('pointercancel',()=>padDragging=false);
+
+/* =====================================================================
+   AUDIO (arka + retakan) — dijana sepenuhnya, tiada fail luar
+   ===================================================================== */
+let AC=null, noiseSrc=null, arcGain=null, soundOn=true;
+function initAudio(){
+  if (AC||!soundOn) return;
+  try{
+    AC = new (window.AudioContext||window.webkitAudioContext)();
+    const len=AC.sampleRate*2, buf=AC.createBuffer(1,len,AC.sampleRate), d=buf.getChannelData(0);
+    for(let i=0;i<len;i++) d[i]=(Math.random()*2-1)*0.7;
+    noiseSrc=AC.createBufferSource(); noiseSrc.buffer=buf; noiseSrc.loop=true;
+    const bp=AC.createBiquadFilter(); bp.type='bandpass'; bp.frequency.value=1250; bp.Q.value=0.65;
+    const lp=AC.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=5200;
+    arcGain=AC.createGain(); arcGain.gain.value=0;
+    noiseSrc.connect(bp); bp.connect(lp); lp.connect(arcGain); arcGain.connect(AC.destination);
+    noiseSrc.start();
+  }catch(err){ AC=null; }
+}
+function audioStep(){
+  if(!AC||!arcGain) return;
+  const target = (S.arcOn && soundOn) ? clamp(0.10 + S.arcLen*0.012 + Math.random()*0.05, 0, 0.30) : 0;
+  arcGain.gain.setTargetAtTime(target, AC.currentTime, 0.05);
+}
+
+/* =====================================================================
+   MAKLUM BALAS & SKOR
+   ===================================================================== */
+const DEF_LABEL={
+  fusion:'Lack of fusion (luar HAZ)', porosity:'Porositi / liang gas', stub:'Elektrod melekat (stubbing)',
+  undercut:'Undercut & bead kurus', burn:'Burn-through / bead lebar', slag:'Slag inclusion & undercut tepi'
+};
+const coach=document.getElementById('coach');
+let coachT=0;
+function say(msg, kind, hold){
+  if (coach.dataset.msg===msg && coachT>0){ coachT=Math.max(coachT,hold||1.2); return; }
+  coach.dataset.msg=msg; coach.textContent=msg;
+  coach.className='show '+(kind||'');
+  coachT=hold||1.4;
+}
+
+function evaluate(dt){
+  const D=DIFF[S.diff], A=S.acc;
+  A.tot+=dt; A.n++;
+  A.spSum+=S.speed; A.arcSum+=S.arcLen; A.angSum+=S.travelAngle; A.workSum+=S.workAngle; A.laneAbs+=Math.abs(S.lateral);
+  const okSp = S.speed>=D.sp[0]&&S.speed<=D.sp[1];
+  const okArc= S.arcLen>=D.arc[0]&&S.arcLen<=D.arc[1];
+  const okAng= S.travelAngle>=D.ang[0]&&S.travelAngle<=D.ang[1];
+  const okWk = S.workAngle>=D.work[0]&&S.workAngle<=D.work[1];
+  const okLn = Math.abs(S.lateral)<=D.lane;
+  if(okSp)A.sp+=dt; if(okArc)A.arc+=dt; if(okAng)A.ang+=dt; if(okWk)A.work+=dt; if(okLn)A.lane+=dt;
+
+  // pesanan jurulatih (satu pada satu masa, keutamaan tertinggi dahulu)
+  if (S.t-S.lastDefect>0.55){
+    if (!okLn){ say(S.lateral>0? 'Hanyut ke KANAN — balik ke laluan HAZ!' : 'Hanyut ke KIRI — balik ke laluan HAZ!','err'); note('fusion'); }
+    else if (S.arcLen>D.arc[1]+0.8){ say('Arka terlalu panjang — spatter & porositi. Turunkan rod.','warn'); note('porosity'); }
+    else if (S.arcLen<D.arc[0]-0.6){ say('Arka terlalu pendek — elektrod akan melekat. Angkat sedikit.','warn'); note('stub'); }
+    else if (S.speed>D.sp[1]+0.6){ say('Terlalu laju — bead kurus, kurang penembusan.','warn'); note('undercut'); }
+    else if (S.speed<D.sp[0]-0.6 && S.speed>0.15){ say('Terlalu perlahan — bead melebar, risiko burn-through.','warn'); note('burn'); }
+    else if (!okAng||!okWk){ say('Betulkan sudut rod: gerak '+D.ang[0]+'–'+D.ang[1]+'°, kerja '+D.work[0]+'–'+D.work[1]+'°.','warn'); note('slag'); }
+    else say('Bagus — kekalkan kelajuan, arka dan sudut ini.','good',0.9);
+  }
+}
+function note(k){ S.defects[k]=(S.defects[k]||0)+1; S.lastDefect=S.t; }
+
+function currentScore(withCoverage){
+  const A=S.acc;
+  if (A.tot<0.2) return 0;
+  const s = 0.24*(A.sp/A.tot) + 0.22*(A.arc/A.tot) + 0.14*(A.ang/A.tot) + 0.08*(A.work/A.tot) + 0.32*(A.lane/A.tot);
+  if (!withCoverage) return clamp(s*100, 0, 100);
+  const cov = clamp(S.travelMax/PATH_LEN,0,1);
+  return clamp(s*100*(0.35+0.65*cov), 0, 100);
+}
+const gradeOf = s => s>=88?['A — Cemerlang','Kualiti kimpalan lulus piawai VT.']
+  : s>=75?['B — Baik','Hampir lulus; kemas sedikit lagi konsistensi.']
+  : s>=60?['C — Sederhana','Perlu latihan kawalan kelajuan & arka.']
+  : s>=45?['D — Lemah','Banyak kecacatan; ulang latihan asas.']
+  : ['G — Gagal','Kimpalan perlu dipotong dan dibuat semula.'];
+
+/* =====================================================================
+   HUD
+   ===================================================================== */
+const el = id=>document.getElementById(id);
+function gauge(id, val, lo, hi, min, max, fmt){
+  const g=el(id); const tr=g.querySelector('.track');
+  const band=g.querySelector('.band'), nd=g.querySelector('.needle');
+  const p=v=>clamp((v-min)/(max-min),0,1)*100;
+  band.style.left=p(lo)+'%'; band.style.width=(p(hi)-p(lo))+'%';
+  nd.style.left=p(val)+'%';
+  const ok = val>=lo&&val<=hi;
+  g.classList.toggle('ok',ok); g.classList.toggle('bad',!ok);
+  g.querySelector('.val').innerHTML=fmt;
+}
+function updateHUD(){
+  const D=DIFF[S.diff];
+  const sc=currentScore(false);
+  el('scoreVal').innerHTML=(sc|0)+'<small style="font-size:13px;color:var(--text2)">%</small>';
+  el('gradeVal').textContent = S.acc.tot<0.2 ? 'Tekan & tahan untuk cucuh arka' : gradeOf(sc)[0];
+  el('progBar').style.width=clamp(S.travelMax/PATH_LEN*100,0,100)+'%';
+  el('progVal').textContent='Jarak kimpalan '+(clamp(S.travelMax,0,PATH_LEN)).toFixed(0)+' / '+PATH_LEN+' mm · elektrod '+Math.max(0,((S.rodLeft-55)/195*100)|0)+'%';
+  gauge('gSpeed', S.speed, D.sp[0], D.sp[1], 0, 8, '<b>'+S.speed.toFixed(1)+'</b> mm/s');
+  gauge('gArc', S.arcLen, D.arc[0], D.arc[1], 0.6, 9.5, '<b>'+S.arcLen.toFixed(1)+'</b> mm');
+  gauge('gAng', S.travelAngle, D.ang[0], D.ang[1], -6, 42, '<b>'+S.travelAngle.toFixed(0)+'</b>°');
+  gauge('gWork', S.workAngle, D.work[0], D.work[1], 62, 118, '<b>'+S.workAngle.toFixed(0)+'</b>°');
+  gauge('gLane', S.lateral, -D.lane, D.lane, -15, 15, '<b>'+(S.lateral>=0?'+':'')+S.lateral.toFixed(1)+'</b> mm');
+  // knob slider & pad
+  const r=arcSl.getBoundingClientRect(); const barTop=10, barBot=r.height-26;
+  const fy=clamp((9.5-S.arcLen)/(9.5-0.6),0,1);
+  arcKnob.style.top=(barTop+fy*(barBot-barTop))+'px';
+  arcZone.style.top=((9.5-D.arc[1])/(9.5-0.6)*100)+'%';
+  arcZone.style.height=((D.arc[1]-D.arc[0])/(9.5-0.6)*100)+'%';
+  arcCap.textContent=S.arcLen.toFixed(1);
+  knob.style.left=((S.workAngle-62)/56*100)+'%';
+  knob.style.top=((42-S.travelAngle)/48*100)+'%';
+  zone.style.left=((D.work[0]-62)/56*100)+'%';
+  zone.style.width=((D.work[1]-D.work[0])/56*100)+'%';
+  zone.style.top=((42-D.ang[1])/48*100)+'%';
+  zone.style.height=((D.ang[1]-D.ang[0])/48*100)+'%';
+  angCap2.textContent=S.travelAngle.toFixed(0)+'° / '+S.workAngle.toFixed(0)+'°';
+}
+
+/* =====================================================================
+   LUKISAN 2D: arka, kolam, percikan, asap, vignette
+   ===================================================================== */
+function drawGlow(){
+  const ap=arcPoint();
+  const sp=project(V.add(ap,[0,0,1.5]));
+  const px=DPR;
+  ctx.save(); ctx.scale(px,px);
+  // kolam kimpalan cair
+  if (sp && S.heatPool>0.02){
+    const scale=cam.f/sp[2];
+    const rr = Math.min((4.2 + S.heatPool*3.6)*scale, H*0.055);
+    const g=ctx.createRadialGradient(sp[0],sp[1],0,sp[0],sp[1],Math.max(2,rr));
+    g.addColorStop(0,'rgba(255,252,226,'+(0.95*S.heatPool)+')');
+    g.addColorStop(0.35,'rgba(255,206,110,'+(0.85*S.heatPool)+')');
+    g.addColorStop(0.7,'rgba(233,120,40,'+(0.45*S.heatPool)+')');
+    g.addColorStop(1,'rgba(120,30,8,0)');
+    ctx.globalCompositeOperation='lighter';
+    ctx.fillStyle=g; ctx.beginPath(); ctx.ellipse(sp[0],sp[1],Math.max(2,rr),Math.max(1.5,rr*0.7),0,0,7); ctx.fill();
+  }
+  // cahaya arka
+  if (sp && S.arcI>0.02){
+    const scale=cam.f/sp[2];
+    const fl=0.78+0.22*Math.sin(S.t*47)+0.12*Math.random();
+    const R=clamp((3.2+S.arcLen*0.6)*scale*fl, 4, H*0.030);
+    ctx.globalCompositeOperation='lighter';
+    let g=ctx.createRadialGradient(sp[0],sp[1],0,sp[0],sp[1],R*3.4);
+    g.addColorStop(0,'rgba(255,255,255,'+(0.72*S.arcI)+')');
+    g.addColorStop(0.10,'rgba(226,242,255,'+(0.34*S.arcI)+')');
+    g.addColorStop(0.30,'rgba(150,196,255,'+(0.13*S.arcI)+')');
+    g.addColorStop(0.62,'rgba(90,140,240,'+(0.05*S.arcI)+')');
+    g.addColorStop(1,'rgba(40,60,160,0)');
+    ctx.fillStyle=g; ctx.beginPath(); ctx.arc(sp[0],sp[1],R*3.4,0,7); ctx.fill();
+    // teras arka
+    ctx.fillStyle='rgba(255,255,255,'+(0.85*S.arcI)+')';
+    ctx.beginPath(); ctx.arc(sp[0],sp[1],Math.max(1.4,R*0.26),0,7); ctx.fill();
+  }
+  // percikan
+  ctx.globalCompositeOperation='lighter';
+  for (const s of S.sparks){
+    const a=project(s.p); if(!a) continue;
+    const k=1-s.age/s.life;
+    const prev=project(V.sub(s.p,V.mul(s.v,0.016)));
+    const sz=Math.max(0.6, s.sz*(cam.f/a[2])*0.55);
+    ctx.strokeStyle='rgba(255,'+(150+90*k|0)+','+(60+70*k|0)+','+(0.85*k)+')';
+    ctx.lineWidth=sz; ctx.lineCap='round';
+    if(prev){ ctx.beginPath(); ctx.moveTo(prev[0],prev[1]); ctx.lineTo(a[0],a[1]); ctx.stroke(); }
+    ctx.fillStyle='rgba(255,240,200,'+(0.9*k)+')';
+    ctx.beginPath(); ctx.arc(a[0],a[1],sz*0.7,0,7); ctx.fill();
+  }
+  ctx.globalCompositeOperation='source-over';
+  // asap
+  for (const m of S.smoke){
+    const a=project(m.p); if(!a) continue;
+    const k=1-m.age/m.life;
+    const R=Math.max(2,m.r*(cam.f/a[2]));
+    const g=ctx.createRadialGradient(a[0],a[1],0,a[0],a[1],R);
+    g.addColorStop(0,'rgba(150,150,155,'+(0.16*k)+')');
+    g.addColorStop(1,'rgba(120,120,130,0)');
+    ctx.fillStyle=g; ctx.beginPath(); ctx.arc(a[0],a[1],R,0,7); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawVignette(){
+  const px=DPR; ctx.save(); ctx.scale(px,px);
+  const g=ctx.createRadialGradient(W/2,H*0.48,Math.min(W,H)*0.30, W/2,H*0.48, Math.max(W,H)*0.80);
+  g.addColorStop(0,'rgba(0,0,0,0)');
+  g.addColorStop(1,'rgba(0,0,0,'+(S.arcI>0.05?0.66:0.42)+')');
+  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+  ctx.restore();
+}
+
+/* =====================================================================
+   PAPARAN UTAMA
+   ===================================================================== */
+function render(){
+  const px=DPR;
+  ctx.setTransform(1,0,0,1,0,0);
+  const bg=ctx.createLinearGradient(0,0,0,cv.height);
+  bg.addColorStop(0,'#0d1013'); bg.addColorStop(1,'#050506');
+  ctx.fillStyle=bg; ctx.fillRect(0,0,cv.width,cv.height);
+
+  const polys=[];
+  for (const q of sceneQuads) polys.push(q);
+  for (const q of grooveQuads) polys.push(q);
+  for (const q of plateQuads) polys.push(q);
+  drawLane(polys);
+  // spatter melekat
+  for (const s of S.spatter){
+    const p=[world(s.a-s.r,s.b-s.r,0.2),world(s.a+s.r,s.b-s.r,0.2),world(s.a+s.r,s.b+s.r,0.2),world(s.a-s.r,s.b+s.r,0.2)];
+    polys.push({p,c:[0.26+s.hot*0.55,0.23+s.hot*0.22,0.21],ctr:V.mul(V.add(V.add(p[0],p[1]),V.add(p[2],p[3])),0.25),
+      n:[0,0,1],emis:s.hot*0.45,bias:-0.3});
+  }
+  drawBead(polys);
+  drawRod(polys);
+
+  // projek + susun ikut kedalaman
+  const draw=[];
+  for (const q of polys){
+    let sum=0, ok=true; const pts=[];
+    for (const v of q.p){ const s=project(v); if(!s){ok=false;break;} pts.push(s); sum+=s[2]; }
+    if(!ok) continue;
+    // culling belakang untuk badan pepejal
+    draw.push({pts, d:sum/q.p.length + (q.bias||0), col:shade(q)});
+  }
+  draw.sort((a,b)=>b.d-a.d);
+
+  ctx.setTransform(px,0,0,px,0,0);
+  for (const d of draw){
+    ctx.fillStyle=d.col;
+    ctx.beginPath();
+    ctx.moveTo(d.pts[0][0],d.pts[0][1]);
+    for(let i=1;i<d.pts.length;i++) ctx.lineTo(d.pts[i][0],d.pts[i][1]);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle=d.col; ctx.lineWidth=0.6; ctx.lineCap='butt'; ctx.lineJoin='round'; ctx.stroke();
+  }
+  ctx.setTransform(1,0,0,1,0,0);
+
+  drawGlow();
+  drawVignette();
+}
+
+/* =====================================================================
+   DEMO AUTO
+   ===================================================================== */
+function demoStep(dt){
+  const D=DIFF[S.diff];
+  const target=(D.sp[0]+D.sp[1])/2;
+  S.travel += (target + Math.sin(S.runT*1.7)*0.25)*dt;
+  S.lateral = Math.sin(S.runT*2.3)*D.lane*0.32;
+  S.arcLen = lerp(D.arc[0],D.arc[1],0.5) + Math.sin(S.runT*1.1)*0.5;
+  S.travelAngle = lerp(D.ang[0],D.ang[1],0.5) + Math.sin(S.runT*0.9)*2.5;
+  S.workAngle = 90 + Math.sin(S.runT*0.6)*3;
+  S.arcOn = true;
+}
+
+/* =====================================================================
+   GELUNG UTAMA
+   ===================================================================== */
+let last=performance.now(), beadAcc=0;
+function frame(now){
+  let dt=(now-last)/1000; last=now;
+  dt=Math.min(dt,0.05);
+  S.t+=dt;
+
+  if (S.mode==='welding'){
+    S.runT+=dt;
+    S.camBlend=Math.min(1,S.camBlend+dt/1.35);
+    if (S.demo) demoStep(dt);
+
+    // kelajuan gerak
+    const dTravel=S.travel-lastTravel; lastTravel=S.travel;
+    const inst = dt>0 ? dTravel/dt : 0;
+    speedSmooth = smooth(speedSmooth, inst, 9, dt);
+    S.speed = Math.max(0, speedSmooth);
+
+    if (S.arcOn && S.arcLen<7.5){
+      S.arcI = smooth(S.arcI, clamp(1.15-S.arcLen*0.06,0.55,1), 22, dt);
+      S.heatPool = smooth(S.heatPool, clamp(1.25-S.speed*0.13,0.35,1), 8, dt);
+      S.rodLeft = Math.max(55, S.rodLeft - (0.7+S.speed*0.25)*dt*6);
+      S.travelMax=Math.max(S.travelMax, clamp(S.travel,0,PATH_LEN));
+      beadAcc += Math.abs(dTravel);
+      if (beadAcc>0.7 || S.bead.length===0){ beadAcc=0; if(S.travel>=-2&&S.travel<=PATH_LEN+3) pushBeadSample(); }
+      spawnParticles(dt);
+      evaluate(dt);
+      // pemanasan HAZ pada plat
+      const ap=arcPoint();
+      for (const q of plateQuads){
+        const d2=(q.ctr[0]-ap[0])**2+(q.ctr[1]-ap[1])**2+(q.ctr[2]-ap[2])**2;
+        if (d2<420) q.heat=Math.min(0.85, q.heat + dt*1.7*Math.exp(-d2/110));
+      }
+      for (const q of grooveQuads){
+        const d2=(q.ctr[0]-ap[0])**2+(q.ctr[1]-ap[1])**2+(q.ctr[2]-ap[2])**2;
+        if (d2<420) q.heat=Math.min(0.9, q.heat + dt*1.7*Math.exp(-d2/110));
+      }
+    } else {
+      S.arcI = smooth(S.arcI, 0, 16, dt);
+      S.heatPool = smooth(S.heatPool, 0, 3.2, dt);
+      if (S.arcOn && S.arcLen>=7.5 && S.t-S.lastDefect>0.8) say('Arka terputus — rod terlalu jauh dari plat.','err');
+    }
+
+    for (const q of plateQuads) q.heat=Math.max(0,q.heat-dt*0.55);
+    for (const q of grooveQuads) q.heat=Math.max(0,q.heat-dt*0.55);
+    for (const s of S.bead) s.hot=Math.max(0, s.hot-dt*0.30);
+
+    stepParticles(dt);
+    audioStep();
+    updateHUD();
+
+    if (coachT>0){ coachT-=dt; if(coachT<=0) coach.className=''; }
+
+    if (!S.finished && S.travelMax>=PATH_LEN-1.5 && S.acc.tot>2){ finish(); }
+  } else {
+    S.arcI=smooth(S.arcI,0,10,dt);
+    stepParticles(dt);
+  }
+
+  updateCam(dt);
+  render();
+  requestAnimationFrame(frame);
+}
+
+/* =====================================================================
+   ALIRAN SESI
+   ===================================================================== */
+function resetRun(){
+  Object.assign(S,{
+    t:S.t, runT:0, travel:0, travelMax:0, lateral:0, speed:0, arcLen:3.2,
+    travelAngle:10, workAngle:90, arcOn:false, arcI:0, heatPool:0, rodLeft:250,
+    camBlend:0, finished:false, bead:[], sparks:[], smoke:[], spatter:[], defects:{}, lastDefect:0,
+    acc:{tot:0,sp:0,arc:0,ang:0,work:0,lane:0,spSum:0,arcSum:0,angSum:0,workSum:0,laneAbs:0,n:0}
+  });
+  lastTravel=0; speedSmooth=0; beadAcc=0;
+  for (const q of plateQuads) q.heat=0;
+  for (const q of grooveQuads) q.heat=0;
+  cam.eye=[260,190,560]; cam.target=[0,60,-20]; cam.fov=46;
+  coach.className='';
+}
+function start(demo){
+  S.demo=!!demo; S.mode='welding';
+  buildPlate(); resetRun();
+  el('intro').classList.add('hidden'); el('report').classList.add('hidden');
+  el('topbar').classList.remove('hidden'); el('ctrls').classList.remove('hidden');
+  strikeBtn.style.display = demo? 'none':'flex';
+  resize(); initAudio();
+  say(demo? 'Mod demo — perhatikan kelajuan, panjang arka dan sudut rod yang betul.'
+          : (S.axis==='vertical' ? 'Kamera zum ke kolam kimpalan. Gerak ke ATAS untuk maju, tahan klik untuk arka.'
+                                 : 'Kamera zum ke kolam kimpalan. Gerak ke KANAN untuk maju, tahan klik untuk arka.'), 'good', 4.5);
+}
+function finish(){
+  S.finished=true; S.mode='report'; S.arcOn=false; strikeBtn.classList.remove('on');
+  const D=DIFF[S.diff], A=S.acc, n=Math.max(1,A.n);
+  const sc=currentScore(true); const g=gradeOf(sc);
+  el('repScore').textContent=(sc|0)+'%';
+  el('repGrade').textContent=g[0];
+  el('repNote').textContent=g[1]+'  ·  Tahap: '+D.label+'  ·  Arah: '+(S.axis==='vertical'?'menegak naik (3G)':'mendatar');
+  const pct=v=>((v/Math.max(0.001,A.tot))*100)|0;
+  const rows=[
+    ['1 · Kelajuan gerak',(A.spSum/n).toFixed(1)+' mm/s', D.sp[0]+'–'+D.sp[1]+' mm/s', pct(A.sp)],
+    ['2 · Panjang arka',(A.arcSum/n).toFixed(1)+' mm', D.arc[0]+'–'+D.arc[1]+' mm', pct(A.arc)],
+    ['3 · Sudut gerak rod',(A.angSum/n).toFixed(0)+'°', D.ang[0]+'–'+D.ang[1]+'°', pct(A.ang)],
+    ['3b · Sudut kerja rod',(A.workSum/n).toFixed(0)+'°', D.work[0]+'–'+D.work[1]+'°', pct(A.work)],
+    ['4 · Laluan HAZ','sisihan ±'+(A.laneAbs/n).toFixed(1)+' mm','±'+D.lane+' mm', pct(A.lane)],
+  ];
+  el('repBody').innerHTML = rows.map(r=>{
+    const cls = r[3]>=80?'g':r[3]>=55?'o':'r';
+    return '<tr><td>'+r[0]+'</td><td>'+r[1]+'</td><td style="color:var(--text2)">'+r[2]+'</td><td>'+r[3]+'%</td>'+
+           '<td><span class="pill '+cls+'">'+(r[3]>=80?'Lulus':r[3]>=55?'Perlu baiki':'Gagal')+'</span></td></tr>';
+  }).join('');
+  const ds=Object.entries(S.defects).sort((a,b)=>b[1]-a[1]);
+  el('repDefects').innerHTML = ds.length? ds.map(([k,v])=>'<span class="pill '+(v>18?'r':'o')+'">'+DEF_LABEL[k]+' · '+v+'</span>').join('')
+    : '<span class="pill g">Tiada kecacatan ketara — kimpalan bersih</span>';
+  const tips=[];
+  if (pct(A.lane)<85) tips.push('Fokus pandangan pada <b>tepi kolam kimpalan</b>, bukan pada arka. Gunakan garis panduan alur sebagai rujukan supaya bead kekal dalam zon HAZ.');
+  if (pct(A.sp)<85) tips.push('Kekalkan kelajuan gerak <b>'+D.sp[0]+'–'+D.sp[1]+' mm/s</b> — kira dalam kepala “satu-dua” bagi setiap riak bead supaya rentak sekata.');
+  if (pct(A.arc)<85) tips.push('Panjang arka sepatutnya <b>lebih kurang sama dengan diameter elektrod (3.2 mm)</b>. Turunkan rod secara berterusan sambil ia terhakis.');
+  if (pct(A.ang)<85||pct(A.work)<85) tips.push('Untuk 3G, kekalkan <b>sudut gerak '+D.ang[0]+'–'+D.ang[1]+'°</b> (teknik tarik/drag) dan <b>sudut kerja 90°</b> supaya kedua-dua muka alur cair sama rata.');
+  if (S.defects.porosity) tips.push('Porositi biasanya berpunca daripada arka panjang atau elektrod lembap — keringkan elektrod dan rapatkan arka.');
+  if (S.defects.burn) tips.push('Burn-through: kurangkan masa terhenti di satu titik, atau gunakan gerakan weave kecil dengan kelajuan lebih konsisten.');
+  if (!tips.length) tips.push('Prestasi sangat baik. Cuba tahap <b>Pakar</b> di mana garis panduan HAZ dimatikan dan toleransi lebih ketat.');
+  el('repTips').innerHTML=tips.map(t=>'<li>'+t+'</li>').join('');
+  el('report').classList.remove('hidden');
+}
+
+/* ---------- butang ---------- */
+el('btnStart').addEventListener('click',()=>start(false));
+el('btnDemo').addEventListener('click',()=>start(true));
+el('btnAgain').addEventListener('click',()=>start(S.demo));
+el('btnMenu').addEventListener('click',()=>{
+  S.mode='intro'; S.demo=false; resetRun();
+  el('report').classList.add('hidden'); el('intro').classList.remove('hidden');
+  el('topbar').classList.add('hidden'); el('ctrls').classList.add('hidden');
+});
+el('btnRestart').addEventListener('click',()=>start(S.demo));
+const ZOOMS=[['rapat','Rapat'],['sedang','Sedang'],['luas','Luas']];
+el('btnZoom').addEventListener('click',()=>{
+  const i=ZOOMS.findIndex(z=>z[0]===S.camMode);
+  const nx=ZOOMS[(i+1)%ZOOMS.length];
+  S.camMode=nx[0]; el('btnZoom').textContent='Zoom: '+nx[1];
+});
+el('btnSound').addEventListener('click',()=>{
+  soundOn=!soundOn; el('btnSound').textContent='Bunyi: '+(soundOn?'On':'Off');
+  if (soundOn) initAudio(); else if (arcGain&&AC) arcGain.gain.setTargetAtTime(0,AC.currentTime,0.03);
+});
+document.querySelectorAll('[data-diff]').forEach(b=>b.addEventListener('click',()=>{
+  S.diff=b.dataset.diff;
+  document.querySelectorAll('[data-diff]').forEach(x=>x.classList.toggle('sel',x===b));
+}));
+document.querySelectorAll('[data-axis]').forEach(b=>b.addEventListener('click',()=>{
+  S.axis=b.dataset.axis; buildPlate();
+  document.querySelectorAll('[data-axis]').forEach(x=>x.classList.toggle('sel',x===b));
+}));
+window.addEventListener('keydown',e=>{
+  if (S.mode!=='welding') { if(e.key==='Enter') start(false); return; }
+  if (e.key===' '){ e.preventDefault(); S.arcOn=true; strikeBtn.classList.add('on'); }
+  if (e.key==='ArrowUp') S.arcLen=clamp(S.arcLen-0.3,0.6,9.5);
+  if (e.key==='ArrowDown') S.arcLen=clamp(S.arcLen+0.3,0.6,9.5);
+});
+window.addEventListener('keyup',e=>{ if(e.key===' '){ S.arcOn=false; strikeBtn.classList.remove('on'); } });
+
+/* ---------- mula ---------- */
+resize();
+const qs=new URLSearchParams(location.search);
+if (qs.get('demo')==='1'){ soundOn=false; if(qs.get('diff')) S.diff=qs.get('diff'); start(true); if(qs.get('t')){ /* maju pantas untuk tangkapan */ } }
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
